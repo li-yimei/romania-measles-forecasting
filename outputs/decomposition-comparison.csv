@@ -1,0 +1,3 @@
+model,residual_rmse_cases
+Additive decomposition on raw cases,384.3592687772469
+Multiplicative-like decomposition on log(cases + 1),347.1753021675283

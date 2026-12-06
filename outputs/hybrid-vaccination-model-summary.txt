@@ -1,0 +1,64 @@
+$hybrid_regression
+
+Call:
+lm(formula = log1p(measles_cases) ~ t + factor(month) + MCV2_gap, 
+    data = train_data)
+
+Residuals:
+    Min      1Q  Median      3Q     Max 
+-4.6120 -2.0160  0.1846  2.1453  3.8756 
+
+Coefficients:
+                Estimate Std. Error t value Pr(>|t|)    
+(Intercept)      5.04369    1.04575   4.823 4.26e-06 ***
+t               -0.02749    0.01248  -2.202   0.0296 *  
+factor(month)2   0.20755    1.06975   0.194   0.8465    
+factor(month)3   0.15003    1.06997   0.140   0.8887    
+factor(month)4  -0.09138    1.07034  -0.085   0.9321    
+factor(month)5  -0.09174    1.07085  -0.086   0.9319    
+factor(month)6  -0.17195    1.07150  -0.160   0.8728    
+factor(month)7  -0.48942    1.07230  -0.456   0.6489    
+factor(month)8  -0.88394    1.07325  -0.824   0.4118    
+factor(month)9  -1.09483    1.07433  -1.019   0.3103    
+factor(month)10 -0.95134    1.07557  -0.884   0.3782    
+factor(month)11 -0.82493    1.07694  -0.766   0.4452    
+factor(month)12 -0.64249    1.07846  -0.596   0.5525    
+MCV2_gap         0.03269    0.08262   0.396   0.6931    
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+
+Residual standard error: 2.509 on 118 degrees of freedom
+Multiple R-squared:  0.1577,	Adjusted R-squared:  0.06489 
+F-statistic: 1.699 on 13 and 118 DF,  p-value: 0.06964
+
+
+$residual_arima
+Series: hybrid_residual_ts 
+ARIMA(2,1,1)(0,0,1)[12] 
+
+Coefficients:
+         ar1     ar2      ma1     sma1
+      0.6022  0.2714  -0.7676  -0.2447
+s.e.  0.1371  0.0874   0.1163   0.1272
+
+sigma^2 = 0.3161:  log likelihood = -108.85
+AIC=227.7   AICc=228.18   BIC=242.08
+
+$residual_arima_summary
+Series: hybrid_residual_ts 
+ARIMA(2,1,1)(0,0,1)[12] 
+
+Coefficients:
+         ar1     ar2      ma1     sma1
+      0.6022  0.2714  -0.7676  -0.2447
+s.e.  0.1371  0.0874   0.1163   0.1272
+
+sigma^2 = 0.3161:  log likelihood = -108.85
+AIC=227.7   AICc=228.18   BIC=242.08
+
+Training set error measures:
+                       ME     RMSE       MAE       MPE     MAPE      MASE
+Training set -0.009282909 0.551512 0.4163936 -9.426033 39.78959 0.2178213
+                    ACF1
+Training set 0.001532851
+

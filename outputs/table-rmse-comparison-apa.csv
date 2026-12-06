@@ -1,0 +1,7 @@
+Method,RMSE
+Own method: vaccination-adjusted hybrid,2172.65
+Decomposition forecast,2173.13
+SARIMA,2174.81
+Exponential smoothing,2175.3
+Seasonal naive,2175.95
+Random walk with drift,2176.53

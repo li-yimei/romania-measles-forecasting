@@ -1,0 +1,420 @@
+---
+title: "Forecasting Monthly Measles Cases in Romania Using Time-Series Methods and MMR Vaccination Coverage"
+author: "Kira Yugova"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  word_document:
+    toc: false
+    fig_caption: true
+  pdf_document:
+    toc: false
+    fig_caption: true
+fontsize: 12pt
+geometry: margin=1in
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = FALSE,
+  message = FALSE,
+  warning = FALSE,
+  fig.align = "center",
+  out.width = "90%"
+)
+
+library(readr)
+library(dplyr)
+library(knitr)
+
+report_dir <- dirname(normalizePath(knitr::current_input(), winslash = "/"))
+project_dir <- normalizePath(file.path(report_dir, ".."), winslash = "/")
+project_path <- function(...) {
+  normalizePath(file.path(project_dir, ...), winslash = "/", mustWork = TRUE)
+}
+
+fmt <- function(x, digits = 2) {
+  formatC(as.numeric(x), format = "f", digits = digits, big.mark = ",")
+}
+
+print_source <- function(path) {
+  cat("```r\n")
+  cat(paste(readLines(path, warn = FALSE), collapse = "\n"))
+  cat("\n```\n")
+}
+```
+
+\newpage
+
+# Abstract
+
+This project examines how accurately monthly measles cases in Romania can be forecasted using standard time-series methods and whether including measles-containing vaccine coverage improves forecast accuracy. The analysis used monthly World Health Organization (WHO) measles case data for Romania from January 2012 through December 2024, producing 156 monthly observations. Annual WHO/UNICEF estimates of national immunization coverage (WUENIC) for first-dose and second-dose measles-containing vaccine coverage were merged by year. The main external variable was the gap between 95% coverage and second-dose measles-containing vaccine coverage (MCV2 gap). The series was highly uneven, with long low-incidence periods and large outbreak waves, especially in 2017-2018 and 2023-2024. Autocorrelation was strong at short lags but weak at annual seasonal lags. Standard methods included seasonal naive forecasting, random walk with drift, decomposition forecasting, exponential smoothing, and SARIMA. A custom vaccination-adjusted hybrid model combined a log-linear regression with trend, month indicators, and MCV2 gap, followed by an ARIMA model for residual dependence. Forecast accuracy was evaluated on a 2023-2024 test set using RMSE. The hybrid method had the lowest RMSE, but its improvement over the best standard method was very small. Time-series cross-validation showed that hybrid forecast error increased sharply after approximately 12 months, especially when validation periods approached the 2024 outbreak. Overall, Romania's measles series is forecastable in the sense that it is not independent and contains meaningful temporal dependence, but large outbreaks remain difficult to forecast precisely from past cases and annual vaccination coverage alone.
+
+**Keywords:** measles, Romania, forecasting, time series, vaccination coverage, MMR, SARIMA
+
+\newpage
+
+# Forecasting Monthly Measles Cases in Romania
+
+## Research Topic
+
+The topic of this research is:
+
+**Forecasting monthly measles cases in Romania using time-series methods and MMR vaccination coverage, 2012-2024.**
+
+The main research question is:
+
+**How accurately can monthly measles cases in Romania be forecasted using time-series methods, and does MMR vaccination coverage improve forecast accuracy?**
+
+This topic is appropriate for a forecasting project because the response variable is observed monthly, the sample has more than 120 observations, the series contains strong short-term dependence, and an external explanatory variable is available through annual vaccination coverage data. Romania is also a meaningful case because the series contains long low-incidence periods interrupted by large outbreak waves. This pattern is more challenging and more substantively interesting than an almost eliminated-country series where most observations are zero and a mean or zero forecast would be difficult to improve.
+
+## Research Hypotheses
+
+The project was guided by four hypotheses.
+
+**Hypothesis 1.** Monthly measles cases in Romania are not independent over time; therefore, time-series models should be more appropriate than a simple mean forecast.
+
+**Hypothesis 2.** The series contains outbreak persistence and monthly structure, so seasonal or dependence-based forecasting methods should provide useful forecasts, even if annual seasonality is not perfectly stable.
+
+**Hypothesis 3.** Lower MMR-related vaccination coverage is associated with higher measles incidence. Specifically, a larger MCV2 coverage gap from the 95% target is expected to be associated with higher logged monthly measles cases.
+
+**Hypothesis 4.** A custom hybrid method that combines vaccination coverage, trend, month indicators, and residual ARIMA dependence will improve forecast accuracy relative to the required standard forecasting methods.
+
+## Data Sources and Sample
+
+The measles case data were derived from the WHO monthly measles and rubella epidemiological curve workbook. The vaccination coverage data were derived from the WHO immunization coverage export workbook. The case series was filtered to Romania using ISO3 code `ROU`. The modeling sample was deliberately restricted to January 2012 through December 2024 so that 2025-2026 could be treated as a future forecast horizon. Although the raw WHO workbook contains later observations, those later observations were not used in model fitting.
+
+The raw WHO case file does not contain a row for every country-month. To create a regular monthly time series, a complete monthly calendar was created from the first to the last Romania date in the WHO file. Months without a WHO row were coded as 0 cases and marked with `who_row_present = 0`. In the 2012-2024 modeling sample, 28 months were filled in this way. This assumption is important and should be disclosed because it treats the absence of a WHO monthly row as no reported cases rather than missing data.
+
+The vaccination coverage data were filtered to Romania, measles-containing vaccine antigens (`MCV1` and `MCV2`), and the WUENIC coverage category. Annual vaccination values were then merged with monthly measles observations by year. The main external variable was:
+
+$$
+\text{MCV2 gap} = 95 - \text{MCV2 WUENIC coverage}.
+$$
+
+This definition makes the coefficient easier to interpret: a larger value means the country is further below the 95% coverage target.
+
+```{r table-basic-statistics}
+basic_stats <- read_csv(project_path("outputs", "basic-statistics.csv"), show_col_types = FALSE)
+
+basic_stats_print <- basic_stats |>
+  transmute(
+    Observations = observations,
+    `Start date` = start_date,
+    `End date` = end_date,
+    `Mean cases` = fmt(mean_cases),
+    `Median cases` = fmt(median_cases),
+    `SD cases` = fmt(sd_cases),
+    Minimum = fmt(min_cases),
+    Maximum = fmt(max_cases),
+    `Zero months` = zero_months,
+    `Zero-month share` = fmt(100 * zero_month_share, 1)
+  )
+
+kable(
+  basic_stats_print,
+  caption = "Descriptive Statistics for Monthly Measles Cases in Romania, 2012-2024"
+)
+```
+
+The final modeling sample contained 156 monthly observations. The mean number of monthly cases was 397.92, but the median was only 82.00, showing strong right skew. The maximum monthly value was 4,788 cases. There were 33 zero months, or approximately 21.2% of the sample. These statistics show that the series is not a smooth, stable process; it is dominated by outbreaks separated by low-incidence intervals.
+
+## Time-Series Plot and Basic Properties
+
+```{r fig-time-series, fig.cap="Monthly measles cases in Romania, 2012-2024."}
+knitr::include_graphics(project_path("plots", "figure-01-monthly-measles-cases-romania.png"))
+```
+
+Figure 1 shows the monthly time series. The early part of the series begins with a decline after elevated cases in 2012. A major outbreak appears in 2017-2018, followed by a lower-incidence period around 2020-2022. The largest outbreak wave occurs in 2023-2024, with monthly counts reaching several thousand. This pattern is typical of an infectious-disease series in which susceptible accumulation, reporting, and outbreak dynamics can create abrupt changes rather than gradual linear movement.
+
+The combination of low months and outbreak months affects model evaluation. A model can perform well in low-incidence periods but still have high RMSE if it misses a large outbreak. This is why the project used a train/test split and horizon-based cross-validation rather than relying only on in-sample fit.
+
+## Seasonality and Temporal Dependence
+
+Seasonality was examined using the autocorrelation function (ACF) and average cases by calendar month. The ACF showed strong short-term dependence but weak annual seasonal dependence.
+
+```{r table-acf}
+acf_values <- read_csv(project_path("outputs", "acf-values.csv"), show_col_types = FALSE)
+
+acf_selected <- acf_values |>
+  filter(lag %in% c(1, 2, 3, 12, 24)) |>
+  mutate(ACF = round(acf, 3)) |>
+  select(Lag = lag, ACF)
+
+kable(
+  acf_selected,
+  caption = "Selected Autocorrelation Values for Monthly Measles Cases"
+)
+```
+
+The lag-1 autocorrelation was .909, the lag-2 autocorrelation was .803, and the lag-3 autocorrelation was .636. These values strongly support Hypothesis 1: the observations are not independent. Recent measles counts contain information about near-future values. The annual seasonal autocorrelation was much weaker, with lag-12 ACF equal to .020 and lag-24 ACF equal to -.084. Therefore, the series should not be described as having strong stable annual seasonality. Instead, it has strong short-term outbreak persistence and some calendar-month structure.
+
+```{r fig-acf, fig.cap="Autocorrelation function for monthly measles cases in Romania."}
+knitr::include_graphics(project_path("plots", "figure-02-acf-romania-measles.png"))
+```
+
+```{r fig-monthly-pattern, fig.cap="Mean monthly measles cases by calendar month."}
+knitr::include_graphics(project_path("plots", "figure-03-mean-cases-by-month.png"))
+```
+
+Monthly means were highest in March, May, April, January, and February. However, these averages are influenced by the timing of outbreak waves. The evidence therefore supports a cautious interpretation: the series is forecastable because it is dependent over time and because an external vaccination variable is available, but the annual seasonal pattern is not strong enough to rely on alone.
+
+## Decomposition
+
+The project compared additive decomposition on raw case counts with a multiplicative-like decomposition based on log-transformed cases. The transformation used was `log1p(x)`, which means $\log(x + 1)$. This transformation is appropriate for count data with zero months because it stabilizes variance while allowing zero values to remain defined.
+
+```{r fig-additive-decomposition, fig.cap="Additive decomposition of monthly measles cases on the original case scale."}
+knitr::include_graphics(project_path("plots", "figure-04-additive-decomposition-raw-cases.png"))
+```
+
+```{r fig-log-decomposition, fig.cap="Multiplicative-like decomposition using log(cases + 1)."}
+knitr::include_graphics(project_path("plots", "figure-05-log1p-multiplicative-like-decomposition.png"))
+```
+
+To compare the two alternatives fairly, both decompositions were evaluated on the original case-count scale. The log decomposition was transformed back using `expm1()`, which is the inverse of `log1p()`.
+
+```{r table-decomposition}
+decomp_comparison <- read_csv(
+  project_path("outputs", "decomposition-comparison.csv"),
+  show_col_types = FALSE
+)
+
+decomp_comparison_print <- decomp_comparison |>
+  transmute(
+    Model = model,
+    `Residual RMSE in cases` = fmt(residual_rmse_cases)
+  )
+
+kable(
+  decomp_comparison_print,
+  caption = "Comparison of Additive and Multiplicative-Like Decomposition"
+)
+```
+
+The multiplicative-like decomposition had lower residual RMSE on the case scale (347.18 cases) than the additive raw-case decomposition (384.36 cases). Therefore, the log-transformed decomposition was preferred for forecasting. This result is sensible because measles outbreak variance grows with the level of cases; a log transformation reduces the dominance of very large outbreak months.
+
+## External Variable: Vaccination Coverage
+
+The external-variable model estimated the association between logged monthly measles cases and the MCV2 coverage gap, controlling for time trend and calendar month. The model was:
+
+$$
+\log(\text{cases} + 1) = \beta_0 + \beta_1(\text{MCV2 gap}) + \beta_2t + \beta_3(\text{month}) + \varepsilon.
+$$
+
+```{r table-external-model}
+external_model_apa <- read_csv(
+  project_path("outputs", "table-external-model-apa.csv"),
+  show_col_types = FALSE
+)
+
+kable(
+  external_model_apa,
+  caption = "Regression of Log Monthly Measles Cases on MCV2 Coverage Gap, Trend, and Month"
+)
+```
+
+The MCV2 coverage gap coefficient was positive and statistically significant in the full 2012-2024 modeling sample, $b = 0.26$, $SE = 0.07$, $p < .001$. This supports Hypothesis 3: years further below the 95% MCV2 coverage target tended to have higher logged monthly measles cases, after controlling for trend and month. The time trend was negative, $b = -0.04$, $p < .001$, indicating that after controlling for coverage gap and month, there was a downward trend in logged cases across much of the sample.
+
+```{r table-external-fit}
+external_fit <- read_csv(
+  project_path("outputs", "table-external-model-fit-apa.csv"),
+  show_col_types = FALSE
+)
+
+kable(
+  external_fit,
+  caption = "External-Variable Model Fit Statistics"
+)
+```
+
+The model explained a modest amount of variance, $R^2 = .112$, and the adjusted $R^2$ was .031. The overall $F$-test was not statistically significant at the .05 level, $F(13, 142) = 1.38$, $p = .177$. This means the vaccination gap is substantively relevant but not sufficient on its own to explain the outbreak dynamics. Measles outbreaks are affected by susceptible clustering, contact patterns, importations, public-health response, and reporting, many of which are not captured by annual national coverage.
+
+## Forecasting Design
+
+The data were split into a training sample and a test sample. The training period was January 2012 through December 2022, and the test period was January 2023 through December 2024. This produced a 24-month test period, matching the requirement to forecast the next two seasonal periods for monthly data.
+
+The following required forecasting methods were estimated:
+
+1.  Seasonal naive forecast.
+2.  Random walk with drift forecast.
+3.  Forecasting using decomposition.
+4.  Exponential smoothing.
+5.  SARIMA.
+
+The custom method was a vaccination-adjusted hybrid model. It combined a regression model for $\log(\text{cases} + 1)$ using trend, month indicators, and MCV2 gap with an ARIMA model fitted to the regression residuals. The motivation was that vaccination coverage may explain slower structural susceptibility risk, while ARIMA residual modeling may capture short-term dependence and outbreak persistence not explained by the regression component.
+
+All forecasts were evaluated using RMSE:
+
+$$
+RMSE = \sqrt{\frac{1}{n}\sum_{t=1}^{n}(y_t - \hat{y}_t)^2}.
+$$
+
+Because measles counts cannot be negative, negative forecasts were truncated at zero after back-transformation.
+
+## Model Parameters
+
+The seasonal naive model repeated the corresponding month from the prior year. The random walk with drift model extrapolated from the final training value using an estimated average drift and then truncated negative forecasts at zero. The decomposition forecast used `stlf()` on `log1p(cases)` with an ETS forecasting method and a periodic seasonal window.
+
+The exponential smoothing model selected by `ets()` was ETS(A,N,N) on `log1p(cases)`. Its smoothing parameter was $\alpha = 0.9635$, with initial level $l = 6.9035$. This is a high smoothing parameter, meaning the fitted level responded strongly to recent observations.
+
+The SARIMA-family model selected by `auto.arima()` was ARIMA(3,1,1) on `log1p(cases)`, with coefficients $ar_1 = -0.9813$, $ar_2 = 0.1379$, $ar_3 = 0.2192$, and $ma_1 = 0.9678$. The Ljung-Box residual test did not reject the null of white-noise residuals, $Q(20) = 21.90$, $p = .346$. Thus, the SARIMA residuals were acceptable under the white-noise diagnostic requirement.
+
+The hybrid model's regression component used trend, factor month, and MCV2 gap. Its residual ARIMA model was ARIMA(2,1,1)(0,0,1)[12], with coefficients $ar_1 = 0.6022$, $ar_2 = 0.2714$, $ma_1 = -0.7676$, and seasonal $ma_1 = -0.2447$. This model structure directly reflects the project's central question because it combines vaccination coverage with time-series residual dependence.
+
+## Test-Period Forecast Accuracy
+
+```{r table-rmse}
+rmse_apa <- read_csv(
+  project_path("outputs", "table-rmse-comparison-apa.csv"),
+  show_col_types = FALSE
+)
+
+kable(
+  rmse_apa,
+  caption = "Test-Period RMSE by Forecasting Method, 2023-2024"
+)
+```
+
+The vaccination-adjusted hybrid model had the lowest test-period RMSE, 2,172.65. The next best method was the decomposition forecast, with RMSE 2,173.13. SARIMA, exponential smoothing, seasonal naive, and random walk with drift followed closely. The hybrid method therefore technically supports Hypothesis 4, but the improvement over the best standard method was less than one case of RMSE. In practical terms, the gain is negligible relative to outbreak magnitudes of several thousand cases per month.
+
+This result is important. It suggests that vaccination coverage can improve the ranking of forecast methods, but annual national coverage alone does not solve the main forecasting problem. The models all struggled with the 2023-2024 outbreak because it was much larger than most of the training data. A better outbreak forecasting system would likely require more granular vaccination coverage, susceptible population estimates, importation information, or public-health surveillance indicators.
+
+## Forecast Plots for Required Methods
+
+```{r fig-snaive, fig.cap="Seasonal naive forecast for the 2023-2024 test period."}
+knitr::include_graphics(project_path("plots", "figure-06-forecast-seasonal-naive.png"))
+```
+
+```{r fig-rwd, fig.cap="Random walk with drift forecast for the 2023-2024 test period."}
+knitr::include_graphics(project_path("plots", "figure-07-forecast-random-walk-drift.png"))
+```
+
+```{r fig-decomp-forecast, fig.cap="Decomposition forecast for the 2023-2024 test period."}
+knitr::include_graphics(project_path("plots", "figure-08-forecast-decomposition.png"))
+```
+
+```{r fig-ets, fig.cap="Exponential smoothing forecast for the 2023-2024 test period."}
+knitr::include_graphics(project_path("plots", "figure-09-forecast-exponential-smoothing.png"))
+```
+
+```{r fig-sarima, fig.cap="SARIMA forecast for the 2023-2024 test period."}
+knitr::include_graphics(project_path("plots", "figure-10-forecast-sarima.png"))
+```
+
+```{r fig-hybrid, fig.cap="Vaccination-adjusted hybrid forecast for the 2023-2024 test period."}
+knitr::include_graphics(project_path("plots", "figure-11-forecast-hybrid-vaccination.png"))
+```
+
+```{r fig-facets, fig.cap="Comparison of test-period forecasts on the log(cases + 1) scale."}
+knitr::include_graphics(project_path("plots", "figure-12-log-scale-forecast-comparison-facets-apa.png"))
+```
+
+The individual forecast plots show a common limitation: most methods forecast values far below the observed 2023-2024 outbreak peak. The log-scale comparison makes the relative patterns easier to see. Decomposition and the hybrid method produced more dynamic forecasts than flat methods such as random walk with drift and simple exponential smoothing. However, none of the methods fully anticipated the magnitude of the outbreak wave.
+
+## Forecasts for 2025-2026
+
+After evaluating the models on the 2023-2024 test period, each method was refitted using the full 2012-2024 modeling sample and used to forecast 24 months ahead, from January 2025 through December 2026.
+
+```{r fig-forecasts-2025-2026, fig.cap="Forecasts for monthly measles cases in Romania, 2025-2026."}
+knitr::include_graphics(project_path("plots", "figure-13-forecasts-2025-2026-apa.png"))
+```
+
+```{r table-forecasts-head}
+forecasts_2025_2026 <- read_csv(
+  project_path("outputs", "forecasts-2025-2026-all-methods.csv"),
+  show_col_types = FALSE
+)
+
+forecasts_preview <- forecasts_2025_2026 |>
+  slice(1:6) |>
+  mutate(across(-date, ~ round(.x, 0)))
+
+kable(
+  forecasts_preview,
+  caption = "First Six Months of 2025 Forecasts by Method"
+)
+```
+
+The 2025-2026 forecasts differed substantially by method. Seasonal naive forecasting projected a repeated outbreak pattern because it carried forward high 2024 values. Random walk with drift produced a much flatter forecast near the final observed level. Decomposition and exponential smoothing produced moderate seasonal-looking waves. SARIMA declined gradually. The hybrid vaccination method forecasted lower counts after early 2025, reflecting the combined regression and residual ARIMA structure. Because the methods disagree strongly, the final forecast should be interpreted cautiously.
+
+## Forecast-Horizon Error Dependency
+
+The best method by test RMSE was the vaccination-adjusted hybrid model. To examine how its error depends on forecast horizon, time-series cross-validation was performed with an initial training size of 120 observations and forecast horizons from 1 to 24 months.
+
+```{r table-cv-selected}
+cv_horizon <- read_csv(
+  project_path("outputs", "hybrid-cv-rmse-by-horizon.csv"),
+  show_col_types = FALSE
+)
+
+cv_selected <- cv_horizon |>
+  filter(horizon %in% c(1, 2, 3, 6, 9, 12, 13, 18, 24)) |>
+  mutate(RMSE = fmt(rmse)) |>
+  select(Horizon = horizon, RMSE)
+
+kable(
+  cv_selected,
+  caption = "Selected Cross-Validated RMSE Values for the Hybrid Method"
+)
+```
+
+```{r fig-cv-horizon, fig.cap="Hybrid method RMSE by forecast horizon."}
+knitr::include_graphics(project_path("plots", "figure-14-hybrid-cv-rmse-by-horizon.png"))
+```
+
+Forecast error increased with horizon. The one-month RMSE was very small, 1.85, and the six-month RMSE was 37.07. At 12 months, RMSE increased to 409.65. After 12 months, error rose dramatically: the 13-month RMSE was 1,198.65 and the 24-month RMSE was 2,939.88. This indicates that the hybrid model is much more reliable for short horizons than for long horizons. The sharp increase after one year is consistent with the validation windows reaching the large 2024 outbreak, which was not well anticipated by earlier data.
+
+## Conclusions
+
+The results support the conclusion that Romania's monthly measles case series is forecastable in a limited but meaningful sense. The observations are not independent; short-lag autocorrelation was very strong, with lag-1 ACF equal to .909. Therefore, a purely independent-observation or mean-forecast approach would not be appropriate. At the same time, stable annual seasonality was weak, as lag-12 autocorrelation was close to zero. The series is better described as outbreak-dependent than regularly seasonal.
+
+The log-transformed multiplicative-like decomposition fit better than additive decomposition on raw cases. This supports using transformations for highly skewed infectious-disease count data. Among the required standard methods, decomposition forecasting produced the lowest test RMSE. SARIMA residual diagnostics were acceptable, with the Ljung-Box test failing to reject white-noise residuals.
+
+The vaccination coverage analysis was mixed. In the full external-variable regression, the MCV2 coverage gap was positively associated with logged measles cases after controlling for month and trend. This supports the substantive expectation that lower second-dose coverage is related to greater measles risk. However, the hybrid forecasting method improved RMSE only marginally relative to decomposition forecasting. Therefore, MMR vaccination coverage improved forecast accuracy statistically in this project's ranking, but the practical improvement was very small.
+
+The most precise method was the vaccination-adjusted hybrid model, with test-period RMSE of 2,172.65. However, the closeness of all RMSE values shows that no method forecasted the 2023-2024 outbreak well. Time-series cross-validation showed that the hybrid model's forecast error depends strongly on horizon: short-term forecasts were much more accurate, while 13- to 24-month forecasts had very large errors. The main practical conclusion is that monthly measles forecasting is possible, but long-horizon outbreak forecasting using only historical monthly cases and annual national vaccination coverage remains highly uncertain.
+
+## Limitations
+
+The main limitation is that annual national vaccination coverage is too coarse to represent local susceptibility. Measles outbreaks often depend on subnational clusters of unvaccinated individuals, school and community contact patterns, importations, and public-health response. These mechanisms are not directly observed in this dataset. Another limitation is the handling of missing WHO monthly rows as zero cases. This assumption creates a regular monthly series, but it should be treated as a reporting assumption rather than a verified epidemiological fact for every month. Finally, the 2023-2024 outbreak is unusually large relative to much of the training history, making RMSE high across all methods.
+
+## References
+
+Hyndman, R. J., & Khandakar, Y. (2008). Automatic time series forecasting: The forecast package for R. *Journal of Statistical Software, 27*(3), 1-22. <https://doi.org/10.18637/jss.v027.i03>
+
+R Core Team. (2026). *R: A language and environment for statistical computing*. R Foundation for Statistical Computing. <https://www.R-project.org/>
+
+World Health Organization. (2026). *Measles and rubella monthly epidemiological curve data* [Data set]. <https://immunizationdata.who.int/docs/librariesprovider21/measles-and-rubella/404-table-web-epi-curve-data.xlsx?sfvrsn=5922ebf7_15>
+
+World Health Organization. (2026). *WHO immunization coverage data export* [Data set]. <https://srhdpeuwpubsa-geecgzbpd5h0fueu.z01.azurefd.net/whdh/WIISE/export/coverage-data.xlsx>
+
+\newpage
+
+# Appendix A: Full R Source for Project Runner
+
+```{r appendix-runner, results='asis'}
+print_source(project_path("scripts", "00-run-analysis.R"))
+```
+
+\newpage
+
+# Appendix B: Full R Source for Data Preparation
+
+```{r appendix-prepare, results='asis'}
+print_source(project_path("scripts", "01-prepare-romania-data.R"))
+```
+
+\newpage
+
+# Appendix C: Full R Source for Time-Series Analysis
+
+```{r appendix-analysis, results='asis'}
+print_source(project_path("scripts", "02-analyze-time-series.R"))
+```
+
+\newpage
+
+# Appendix D: Full R Source for Forecasting Models
+
+```{r appendix-models, results='asis'}
+print_source(project_path("scripts", "03-fit-forecast-models.R"))
+```

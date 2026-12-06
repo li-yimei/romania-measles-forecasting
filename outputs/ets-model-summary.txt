@@ -1,0 +1,19 @@
+ETS(A,N,N) 
+
+Call:
+ets(y = log1p(train_ts))
+
+  Smoothing parameters:
+    alpha = 0.9635 
+
+  Initial states:
+    l = 6.9035 
+
+  sigma:  0.636
+
+     AIC     AICc      BIC 
+529.0408 529.2283 537.6892 
+
+Training set error measures:
+                      ME      RMSE       MAE  MPE MAPE      MASE        ACF1
+Training set -0.04595575 0.6311664 0.4384051 -Inf  Inf 0.2231516 -0.01250814

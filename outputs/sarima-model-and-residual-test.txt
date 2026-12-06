@@ -1,0 +1,36 @@
+$sarima_model
+Series: log1p(train_ts) 
+ARIMA(3,1,1) 
+
+Coefficients:
+          ar1     ar2     ar3     ma1
+      -0.9813  0.1379  0.2192  0.9678
+s.e.   0.0929  0.1211  0.0873  0.0479
+
+sigma^2 = 0.3857:  log likelihood = -121.75
+AIC=253.5   AICc=253.98   BIC=267.88
+
+$sarima_summary
+Series: log1p(train_ts) 
+ARIMA(3,1,1) 
+
+Coefficients:
+          ar1     ar2     ar3     ma1
+      -0.9813  0.1379  0.2192  0.9678
+s.e.   0.0929  0.1211  0.0873  0.0479
+
+sigma^2 = 0.3857:  log likelihood = -121.75
+AIC=253.5   AICc=253.98   BIC=267.88
+
+Training set error measures:
+                     ME      RMSE       MAE MPE MAPE      MASE         ACF1
+Training set -0.0351419 0.6091742 0.4575879 NaN  Inf 0.2329158 -0.001424537
+
+$residual_white_noise_test
+
+	Box-Ljung test
+
+data:  residuals(fit_sarima)
+X-squared = 21.901, df = 20, p-value = 0.3459
+
+

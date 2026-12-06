@@ -1,0 +1,6 @@
+method,rmse
+Decomposition forecast,2173.133947440667
+SARIMA,2174.81154396538
+Exponential smoothing,2175.302967356453
+Seasonal naive,2175.9527893928826
+Random walk with drift,2176.5297972537232

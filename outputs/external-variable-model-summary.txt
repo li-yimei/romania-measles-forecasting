@@ -1,0 +1,32 @@
+
+Call:
+lm(formula = log1p(measles_cases) ~ MCV2_gap + t + factor(month), 
+    data = model_romania)
+
+Residuals:
+   Min     1Q Median     3Q    Max 
+-4.953 -2.642  0.997  2.127  4.218 
+
+Coefficients:
+                Estimate Std. Error t value Pr(>|t|)    
+(Intercept)      2.41322    0.91772   2.630 0.009491 ** 
+MCV2_gap         0.25561    0.06844   3.735 0.000271 ***
+t               -0.04173    0.01241  -3.364 0.000988 ***
+factor(month)2   0.24774    1.04056   0.238 0.812162    
+factor(month)3   0.33275    1.04078   0.320 0.749659    
+factor(month)4   0.14937    1.04115   0.143 0.886129    
+factor(month)5   0.18313    1.04167   0.176 0.860699    
+factor(month)6   0.10085    1.04234   0.097 0.923057    
+factor(month)7  -0.11902    1.04315  -0.114 0.909325    
+factor(month)8  -0.46252    1.04411  -0.443 0.658455    
+factor(month)9  -0.68179    1.04521  -0.652 0.515263    
+factor(month)10 -0.46485    1.04646  -0.444 0.657565    
+factor(month)11 -0.27310    1.04786  -0.261 0.794759    
+factor(month)12 -0.08112    1.04940  -0.077 0.938491    
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+
+Residual standard error: 2.653 on 142 degrees of freedom
+Multiple R-squared:  0.112,	Adjusted R-squared:  0.03068 
+F-statistic: 1.377 on 13 and 142 DF,  p-value: 0.1772
+

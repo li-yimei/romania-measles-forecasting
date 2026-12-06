@@ -1,0 +1,2 @@
+observations,start_date,end_date,mean_cases,median_cases,sd_cases,min_cases,max_cases,zero_months,zero_month_share
+156,2012-01-01,2024-12-01,397.9230769230769,82,840.3445878344963,0,4788,33,0.21153846153846154
